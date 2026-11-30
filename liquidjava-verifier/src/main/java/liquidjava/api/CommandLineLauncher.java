@@ -27,17 +27,29 @@ public class CommandLineLauncher {
     public static final CommandLineArgs cmdArgs = new CommandLineArgs();
 
     public static void main(String[] args) {
+        int exitCode = run(args);
+        // exit only on failure, so a passing run under `mvn exec:java` does not stop Maven early
+        if (exitCode != 0) {
+            System.exit(exitCode);
+        }
+    }
+
+    /**
+     * Runs the command line verifier and returns the process exit status: 1 if verification reported an error, 0
+     * otherwise. Unlike {@link #launch(String...)}, which the language server calls, this is only for the command line.
+     */
+    public static int run(String... args) {
         CommandLine cmd = new CommandLine(cmdArgs);
         cmd.parseArgs(args);
 
         if (cmd.isUsageHelpRequested()) {
             cmd.usage(System.out);
-            return;
+            return 0;
         }
 
         if (cmd.isVersionHelpRequested()) {
             System.out.println("liquidjava " + cmdArgs.getVersionString());
-            return;
+            return 0;
         }
 
         launch(cmdArgs.paths.stream().toArray(String[]::new));
@@ -48,10 +60,11 @@ public class CommandLineLauncher {
         }
         if (diagnostics.foundError()) {
             System.out.println(diagnostics.getErrorOutput());
-            return;
+            return 1;
         }
 
         System.out.println("Correct! Passed Verification.");
+        return 0;
     }
 
     public static void launch(String... paths) {
