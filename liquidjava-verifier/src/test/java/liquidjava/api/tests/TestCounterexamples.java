@@ -110,7 +110,7 @@ class TestCounterexamples {
     void fieldArgumentKeepsTheField() {
         RefinementError error = verify("ErrorCounterexampleFieldArgument.java");
         assertAssignments(error, assignment("#timeout", "-1"),
-                assignment("this#testSuite.ErrorCounterexampleFieldArgument.timeout", "-1"));
+                assignment("#this#testSuite.ErrorCounterexampleFieldArgument.timeout", "-1"));
     }
 
     @Test

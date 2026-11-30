@@ -14,4 +14,11 @@ public class ErrorFieldUpdate {
         t.n = -1;
         t.shouldFailIfFieldIsNegative(); // Expect: State Refinement Error
     }
+
+    void writeThisAfterOther() {
+        ErrorFieldUpdate t = new ErrorFieldUpdate();
+        t.n = -1;
+        n = 1;
+        t.shouldFailIfFieldIsNegative(); // Expect: State Refinement Error
+    }
 }
