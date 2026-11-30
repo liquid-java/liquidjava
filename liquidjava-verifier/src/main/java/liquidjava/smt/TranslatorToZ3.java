@@ -8,6 +8,7 @@ import com.microsoft.z3.FPExpr;
 import com.microsoft.z3.FuncDecl;
 import com.microsoft.z3.IntExpr;
 import com.microsoft.z3.IntNum;
+import com.microsoft.z3.IntSort;
 import com.microsoft.z3.Params;
 import com.microsoft.z3.RealExpr;
 import com.microsoft.z3.Solver;
@@ -439,23 +440,50 @@ public class TranslatorToZ3 implements AutoCloseable {
         return z3.mkMul((ArithExpr) eval, (ArithExpr) eval2);
     }
 
-    @SuppressWarnings({ "unchecked", "rawtypes" })
     public Expr<?> makeDiv(Expr<?> eval, Expr<?> eval2) {
         if (eval instanceof FPExpr || eval2 instanceof FPExpr)
             return z3.mkFPDiv(z3.mkFPRoundNearestTiesToEven(), toFP(eval), toFP(eval2));
+        // longs are reals, but Java divides them as integers
         if (eval instanceof RealExpr || eval2 instanceof RealExpr)
-            return z3.mkDiv(toReal(eval), toReal(eval2));
-        // Z3 integer division does not model Java's truncation toward zero for negative operands
-        return z3.mkDiv((ArithExpr) eval, (ArithExpr) eval2);
+            return z3.mkInt2Real(makeJavaDiv(toInt(eval), toInt(eval2)));
+        return makeJavaDiv((IntExpr) eval, (IntExpr) eval2);
     }
 
     public Expr<?> makeMod(Expr<?> eval, Expr<?> eval2) {
         if (eval instanceof FPExpr || eval2 instanceof FPExpr)
             return z3.mkFPRem(toFP(eval), toFP(eval2));
-        // Z3 integer modulo does not model Java's dividend-signed remainder for negative operands
         if (eval instanceof RealExpr || eval2 instanceof RealExpr)
-            return z3.mkMod(toInt(eval), toInt(eval2));
-        return z3.mkMod((IntExpr) eval, (IntExpr) eval2);
+            return z3.mkInt2Real(makeJavaMod(toInt(eval), toInt(eval2)));
+        return makeJavaMod((IntExpr) eval, (IntExpr) eval2);
+    }
+
+    /**
+     * Java's integer division, which rounds toward zero. Z3's is Euclidean (its remainder is never negative), which
+     * only differs from Java's when the dividend is negative and the division is not exact: then Java's quotient is one
+     * step closer to zero
+     */
+    private Expr<IntSort> makeJavaDiv(IntExpr a, IntExpr b) {
+        ArithExpr<IntSort> quotient = z3.mkDiv(a, b);
+        ArithExpr<IntSort> towardZero = z3.mkAdd(quotient, z3.mkITE(isPositive(b), z3.mkInt(1), z3.mkInt(-1)));
+        return z3.mkITE(euclideanIsJava(a, b), quotient, towardZero);
+    }
+
+    /**
+     * Java's integer remainder, which has the sign of the dividend. Z3's is never negative, so when the dividend is
+     * negative and the division is not exact Java's remainder is Z3's minus the divisor's absolute value
+     */
+    private Expr<IntSort> makeJavaMod(IntExpr a, IntExpr b) {
+        IntExpr remainder = z3.mkMod(a, b);
+        Expr<IntSort> dividendSigned = z3.mkITE(isPositive(b), z3.mkSub(remainder, b), z3.mkAdd(remainder, b));
+        return z3.mkITE(euclideanIsJava(a, b), remainder, dividendSigned);
+    }
+
+    private BoolExpr euclideanIsJava(IntExpr a, IntExpr b) {
+        return z3.mkOr(z3.mkGe(a, z3.mkInt(0)), z3.mkEq(z3.mkMod(a, b), z3.mkInt(0)));
+    }
+
+    private BoolExpr isPositive(IntExpr e) {
+        return z3.mkGt(e, z3.mkInt(0));
     }
 
     private RealExpr toReal(Expr<?> e) {
