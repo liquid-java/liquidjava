@@ -14,4 +14,9 @@ public class ErrorSpecificArithmetic {
         @Refinement("_ > 20")
         int c = b * -1; // Expect: Refinement Error
     }
+
+    @Refinement("_ == 0 || _ == 1")
+    static int parity(int x) {
+        return x % 2; // Expect: Refinement Error
+    }
 }
