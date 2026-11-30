@@ -11,6 +11,7 @@ import com.microsoft.z3.IntNum;
 import com.microsoft.z3.IntSort;
 import com.microsoft.z3.Params;
 import com.microsoft.z3.RealExpr;
+import com.microsoft.z3.RealSort;
 import com.microsoft.z3.Solver;
 import com.microsoft.z3.Sort;
 import com.microsoft.z3.Symbol;
@@ -466,9 +467,8 @@ public class TranslatorToZ3 implements AutoCloseable {
             FPSort targetSort = commonFPSort(eval, eval2);
             return z3.mkFPDiv(z3.mkFPRoundNearestTiesToEven(), toFP(eval, targetSort), toFP(eval2, targetSort));
         }
-        // longs are reals, but Java divides them as integers
         if (eval instanceof RealExpr || eval2 instanceof RealExpr)
-            return z3.mkInt2Real(makeJavaDiv(toInt(eval), toInt(eval2)));
+            return makeLongDiv(toReal(eval), toReal(eval2));
         return makeJavaDiv((IntExpr) eval, (IntExpr) eval2);
     }
 
@@ -477,8 +477,10 @@ public class TranslatorToZ3 implements AutoCloseable {
             FPSort targetSort = commonFPSort(eval, eval2);
             return z3.mkFPRem(toFP(eval, targetSort), toFP(eval2, targetSort));
         }
-        if (eval instanceof RealExpr || eval2 instanceof RealExpr)
-            return z3.mkInt2Real(makeJavaMod(toInt(eval), toInt(eval2)));
+        if (eval instanceof RealExpr || eval2 instanceof RealExpr) {
+            RealExpr a = toReal(eval), b = toReal(eval2);
+            return z3.mkSub(a, z3.mkMul(b, makeLongDiv(a, b)));
+        }
         return makeJavaMod((IntExpr) eval, (IntExpr) eval2);
     }
 
@@ -501,6 +503,17 @@ public class TranslatorToZ3 implements AutoCloseable {
         IntExpr remainder = z3.mkMod(a, b);
         Expr<IntSort> dividendSigned = z3.mkITE(isPositive(b), z3.mkSub(remainder, b), z3.mkAdd(remainder, b));
         return z3.mkITE(euclideanIsJava(a, b), remainder, dividendSigned);
+    }
+
+    /**
+     * Java's division of longs, which are reals: the real quotient rounded toward zero. Unlike converting the operands
+     * to integers first, it keeps the quotient's sign when the solver picks non-integral values for them
+     */
+    private RealExpr makeLongDiv(RealExpr a, RealExpr b) {
+        ArithExpr<RealSort> quotient = z3.mkDiv(a, b);
+        RealExpr down = z3.mkInt2Real(z3.mkReal2Int(quotient));
+        RealExpr up = z3.mkInt2Real(z3.mkReal2Int(z3.mkUnaryMinus(quotient)));
+        return (RealExpr) z3.mkITE(z3.mkGe(quotient, z3.mkReal(0)), down, z3.mkUnaryMinus(up));
     }
 
     private BoolExpr euclideanIsJava(IntExpr a, IntExpr b) {
