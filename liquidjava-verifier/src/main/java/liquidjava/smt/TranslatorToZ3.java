@@ -454,6 +454,7 @@ public class TranslatorToZ3 implements AutoCloseable {
             return z3.mkFPRem(toFP(eval), toFP(eval2));
         if (eval instanceof RealExpr || eval2 instanceof RealExpr) {
             RealExpr a = toReal(eval), b = toReal(eval2);
+            // Java defines the remainder by a == (a / b) * b + a % b
             return z3.mkSub(a, z3.mkMul(b, makeLongDiv(a, b)));
         }
         return makeJavaMod((IntExpr) eval, (IntExpr) eval2);
@@ -486,9 +487,9 @@ public class TranslatorToZ3 implements AutoCloseable {
      */
     private RealExpr makeLongDiv(RealExpr a, RealExpr b) {
         ArithExpr<RealSort> quotient = z3.mkDiv(a, b);
-        RealExpr down = z3.mkInt2Real(z3.mkReal2Int(quotient));
-        RealExpr up = z3.mkInt2Real(z3.mkReal2Int(z3.mkUnaryMinus(quotient)));
-        return (RealExpr) z3.mkITE(z3.mkGe(quotient, z3.mkReal(0)), down, z3.mkUnaryMinus(up));
+        RealExpr floor = z3.mkInt2Real(z3.mkReal2Int(quotient));
+        ArithExpr<RealSort> ceiling = z3.mkUnaryMinus(z3.mkInt2Real(z3.mkReal2Int(z3.mkUnaryMinus(quotient))));
+        return (RealExpr) z3.mkITE(z3.mkGe(quotient, z3.mkReal(0)), floor, ceiling);
     }
 
     private BoolExpr euclideanIsJava(IntExpr a, IntExpr b) {
@@ -504,14 +505,6 @@ public class TranslatorToZ3 implements AutoCloseable {
             return (RealExpr) e;
         if (e instanceof IntExpr)
             return z3.mkInt2Real((IntExpr) e);
-        throw new NotImplementedException();
-    }
-
-    private IntExpr toInt(Expr<?> e) {
-        if (e instanceof IntExpr)
-            return (IntExpr) e;
-        if (e instanceof RealExpr)
-            return z3.mkReal2Int((RealExpr) e);
         throw new NotImplementedException();
     }
 
