@@ -711,6 +711,10 @@ public class AuxStateHandler {
                 .substituteVariable(Keys.THIS, newInstanceName);
 
         transitionedState = checkOldMentions(transitionedState, instanceName, newInstanceName);
+        // the ghost keeps the value written, which a later write to the field does not change
+        Optional<VariableInstance> written = tc.getContext().getLastVariableInstance(updatedVarName);
+        if (written.isPresent())
+            transitionedState = transitionedState.substituteVariable(updatedVarName, written.get().getName());
         // update of stata of new instance of this#n#(whatever it was + 1)
 
         VariableInstance vi2 = (VariableInstance) tc.getContext().addInstanceToContext(newInstanceName, vi.getType(),

@@ -2,7 +2,7 @@ package testSuite;
 
 import liquidjava.specification.Refinement;
 
-// #322: other.val is a different object's field, not this.val
+// #322, #438: other.val is a different object's field, not this.val, but other may be this
 public class ErrorFieldOfOtherObject {
     @Refinement("val > 0")
     int val;
@@ -29,6 +29,17 @@ public class ErrorFieldOfOtherObject {
         j += other.val;
         @Refinement("_ == 7")
         int k = j; // Expect: Refinement Error
+    }
+
+    void write(ErrorFieldOfOtherObject other) {
+        other.val = 5;
+        @Refinement("_ == 5")
+        int k = val; // Expect: Refinement Error
+    }
+
+    void compoundWrite(ErrorFieldOfOtherObject other) {
+        val = 7;
+        other.val -= 5; // Expect: Refinement Error
     }
 
     void condition(ErrorFieldOfOtherObject other) {

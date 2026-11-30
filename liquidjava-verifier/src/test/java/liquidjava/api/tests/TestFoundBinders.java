@@ -73,7 +73,7 @@ class TestFoundBinders {
         assertEquals(List.of("∀this.items true", "∀items items == this.items",
                 "∀items.size() items.size() == size(items) && items.size() >= 0"), shown.originalRows());
         assertEquals(List.of("Substitution", "Binder"), shown.steps());
-        assertEquals(List.of("this#testSuite.classes.found_binders_error.Basket.items", "#items_", "#bound_"),
+        assertEquals(List.of("#this#testSuite.classes.found_binders_error.Basket.items_", "#items_", "#bound_"),
                 shown.originalBinders());
     }
 
@@ -101,7 +101,7 @@ class TestFoundBinders {
     @Test
     void writeToAnotherObjectsFieldIsNamedAfterThatObject() {
         assertEquals("found `other.level == -1` but expected `other.level >= 0`", ERRORS.get(36).message());
-        assertEquals(List.of("∀this.level this.level >= 0", "∀other.level other.level == this.level - 1"),
+        assertEquals(List.of("∀other.level@48 other.level@48 >= 0", "∀other.level other.level == other.level@48 - 1"),
                 ERRORS.get(48).rows());
     }
 
