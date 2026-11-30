@@ -18,5 +18,13 @@ public class CorrectArithmeticBinaryOperations {
         int l = k * t;
         @Refinement("_ > 0")
         int m = l / 2;
+
+        // Java's / rounds toward zero and % has the sign of the dividend
+        @Refinement("_ == -3")
+        int n = -7 / 2;
+        @Refinement("_ == -1")
+        int o = -7 % 2;
+        @Refinement("_ == -3")
+        long p = -7L / 2L;
     }
 }
