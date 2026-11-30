@@ -213,15 +213,9 @@ public class RefinementTypeChecker extends TypeChecker {
      * read of the field names its value at that point, which later writes, calls and loops do not change.
      */
     private void snapshotFields(CtExecutable<?> executable) {
-        for (RefinedVariable rv : context.getCtxVars()) {
-            String name = rv.getName();
-            if (!isField(name) || !(rv instanceof Variable variable) || variable.getLastInstance().isPresent())
-                continue;
-            String instanceName = String.format(Formats.INSTANCE, name, context.getCounter());
-            context.addInstanceToContext(instanceName, variable.getType(),
-                    variable.getMainRefinement().substituteVariable(name, instanceName), executable);
-            context.addRefinementInstanceToVariable(name, instanceName);
-        }
+        for (RefinedVariable rv : context.getCtxVars())
+            if (isField(rv.getName()) && rv instanceof Variable variable && variable.getLastInstance().isEmpty())
+                forgetChanges(rv.getName(), new Predicate(), executable);
     }
 
     @Override
