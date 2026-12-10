@@ -30,6 +30,7 @@ import spoon.reflect.code.CtFieldRead;
 import spoon.reflect.code.CtInvocation;
 import spoon.reflect.code.CtReturn;
 import spoon.reflect.code.CtVariableRead;
+import spoon.reflect.cu.SourcePosition;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtConstructor;
 import spoon.reflect.declaration.CtElement;
@@ -476,8 +477,25 @@ public class MethodsFunctionsChecker {
             instance.setReturnedBy(call);
         // a call in the source reads as written; any other argument is refined as equal to its code, which would read
         // as a tautology
-        if (iArg instanceof CtInvocation && iArg.getPosition().isValidPosition())
-            ArgumentDisplayNames.recordArgument(nVar, iArg.getOriginalSourceFragment().getSourceCode());
+        SourcePosition position = iArg.getPosition();
+        if (iArg instanceof CtInvocation && position != null && position.isValidPosition()) {
+
+            var compilationUnit = position.getCompilationUnit();
+
+            if (compilationUnit != null) {
+                String source = compilationUnit.getOriginalSourceCode();
+
+                if (source != null && position.getSourceStart() >= 0
+                        && position.getSourceEnd() >= position.getSourceStart()
+                        && position.getSourceEnd() < source.length()) {
+
+                    String argumentText = source.substring(position.getSourceStart(), position.getSourceEnd() + 1);
+
+                    ArgumentDisplayNames.recordArgument(nVar, argumentText);
+                }
+            }
+        }
+
         return nVar;
     }
 
