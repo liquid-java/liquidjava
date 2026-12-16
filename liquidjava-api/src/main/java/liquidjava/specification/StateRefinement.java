@@ -32,7 +32,8 @@ import java.lang.annotation.Target;
 public @interface StateRefinement {
 
     /**
-     * The logical pre-condition that defines the state in which the object needs to be before calling the method (optional)
+     * The logical pre-condition that defines the state in which the object needs to be before calling the method (optional).
+     * A literal {@code false} declares a transition with no permitted entry state.
      * <p>
      * <strong>Example:</strong>
      * <pre>

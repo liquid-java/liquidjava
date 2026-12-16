@@ -1,5 +1,7 @@
 package liquidjava.processor.refinement_checker.object_checkers;
 
+import static liquidjava.rj_language.opt.VCSimplificationUtils.isFalse;
+
 import java.lang.annotation.Annotation;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -461,6 +463,10 @@ public class AuxStateHandler {
         if (!p.getExpression().isBooleanExpression()) {
             throw new InvalidRefinementError(position, "State refinement transition must be a boolean expression",
                     value);
+        }
+        if (!isTo && isFalse(p.getExpression())) {
+            // An explicit false entry condition declares an intentionally unavailable call.
+            return p;
         }
         CtTypeReference<?> returnType = null;
         if (isTo && e instanceof CtMethod<?> method) {
