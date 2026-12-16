@@ -52,9 +52,8 @@ class TestLoopInvariantDiagnostics {
         RefinementError error = errorAt("ErrorLoopInvariants.java", 25);
         Hint hint = error.getHints().get(0);
         assertEquals(1, error.getHints().size());
-        assertEquals("`i` changes in the loop at line 24, and LiquidJava only keeps what holds for it on every "
-                + "iteration. If `i >= 0` should hold on every iteration, state it on the declaration: "
-                + "`@Refinement(\"_ >= 0\") int i = 0;`", hint.message());
+        assertEquals("`i` changes in the loop at line 24. If `i >= 0` should hold on every iteration, add a loop "
+                + "invariant like: `@Refinement(\"_ >= 0\") int i = 0;`", hint.message());
         SourceReference reference = hint.reference();
         assertEquals("line 24", reference.text());
         assertEquals(24, reference.line());

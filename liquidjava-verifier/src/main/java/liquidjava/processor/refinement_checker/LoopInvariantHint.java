@@ -25,7 +25,8 @@ import spoon.reflect.visitor.filter.TypeFilter;
 /**
  * The hint of a refinement error in a loop whose counterexample gives a value to an {@code int} local variable the loop
  * changes: the loop keeps only what holds on every iteration (see {@link LoopInvariants}), which a refinement on the
- * declaration of the variable states. Expected is suggested as that refinement when it can be written for the variable.
+ * declaration of the variable states. Expected is suggested as that refinement, so there is a hint only when expected
+ * can be written for the variable.
  */
 final class LoopInvariantHint {
 
@@ -36,7 +37,8 @@ final class LoopInvariantHint {
      * Adds the hint for the first variable of the counterexample that one of the loops changes, unless the error has
      * one already. None is added when the variable is not a local one declared without a refinement, when expected is
      * not about it, or when expected does not hold on the first iteration of that loop either, as what the loop forgets
-     * is then not the cause; nor when the refinement it would suggest does not hold before the loop.
+     * is then not the cause; nor when expected cannot be written as a refinement of the variable, or that refinement
+     * does not hold before the loop.
      *
      * @param loops
      *            the invariants of the loops being checked, innermost first
@@ -64,21 +66,16 @@ final class LoopInvariantHint {
             LoopInvariants invariants) {
         String variable = declaration.getSimpleName();
         CtLoop loop = invariants.loop();
+        Optional<Predicate> refinement = refinementFor(variable, error.getExpected(), loop);
+        if (refinement.isEmpty() || !invariants.holdsBefore(variable, refinement.get()))
+            return Optional.empty();
         SourcePosition position = loop.getPosition();
         String line = "line " + position.getLine();
         String message = String.format(
-                "%s changes in the loop at %s, and LiquidJava only keeps what holds for it on every iteration. ",
-                Code.of(variable), line);
-        Optional<Predicate> refinement = refinementFor(variable, error.getExpected(), loop);
-        if (refinement.isPresent() && !invariants.holdsBefore(variable, refinement.get()))
-            return Optional.empty();
-        if (refinement.isPresent())
-            message += String.format("If %s should hold on every iteration, state it on the declaration: %s",
-                    Code.of(ExpressionFormatter.format(refinement.get().substituteVariable(Keys.WILDCARD, variable))),
-                    Code.of(annotated(declaration, ExpressionFormatter.format(refinement.get()), loop)));
-        else
-            message += "To state what holds on every iteration, add a " + Code.of("@Refinement")
-                    + " to its declaration.";
+                "%s changes in the loop at %s. If %s should hold on every iteration, add a loop invariant like: %s",
+                Code.of(variable), line,
+                Code.of(ExpressionFormatter.format(refinement.get().substituteVariable(Keys.WILDCARD, variable))),
+                Code.of(annotated(declaration, ExpressionFormatter.format(refinement.get()), loop)));
         return Optional.of(new Hint(Hint.Kind.LOOP_INVARIANT, message, SourceReference.of(message, line, position)));
     }
 
