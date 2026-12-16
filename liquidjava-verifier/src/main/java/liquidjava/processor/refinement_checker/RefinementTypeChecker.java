@@ -24,6 +24,7 @@ import liquidjava.processor.refinement_checker.object_checkers.AuxStateHandler;
 import liquidjava.rj_language.BuiltinFunctionPredicate;
 import liquidjava.rj_language.Predicate;
 import liquidjava.rj_language.ast.Enum;
+import liquidjava.rj_language.ast.formatter.FieldDisplayNames;
 import liquidjava.utils.GeneratedNames;
 import liquidjava.utils.StaticConstants;
 import liquidjava.utils.Utils;
@@ -158,6 +159,7 @@ public class RefinementTypeChecker extends TypeChecker {
         context.restoreInstanceVariables();
         mfc.loadFunctionInfo(constructor);
         snapshotWrittenParameters(constructor);
+        snapshotFields(constructor);
         try {
             super.visitCtConstructor(constructor);
         } catch (LJError e) {
@@ -174,6 +176,7 @@ public class RefinementTypeChecker extends TypeChecker {
         context.restoreInstanceVariables();
         mfc.loadFunctionInfo(method);
         snapshotWrittenParameters(method);
+        snapshotFields(method);
         try {
             super.visitCtMethod(method);
         } catch (LJError e) {
@@ -203,6 +206,16 @@ public class RefinementTypeChecker extends TypeChecker {
                     variable.getMainRefinement().substituteVariable(name, instanceName), parameter);
             context.addRefinementInstanceToVariable(name, instanceName);
         }
+    }
+
+    /**
+     * Gives each field of this object that has no instance yet one for its value on entry, as for written parameters: a
+     * read of the field names its value at that point, which later writes, calls and loops do not change.
+     */
+    private void snapshotFields(CtExecutable<?> executable) {
+        for (RefinedVariable rv : context.getCtxVars())
+            if (isField(rv.getName()) && rv instanceof Variable variable && variable.getLastInstance().isEmpty())
+                forgetChanges(rv.getName(), new Predicate(), executable);
     }
 
     @Override
@@ -323,6 +336,7 @@ public class RefinementTypeChecker extends TypeChecker {
             CtFieldReference<?> cr = fw.getVariable();
             CtField<?> f = fw.getVariable().getDeclaration();
             String updatedVarName = Utils.qualifyFieldName(cr);
+            forgetFieldOfOtherObject(ex, assignment, true);
             // a field declared outside the analyzed sources (e.g. a library field) has no declared refinement: the
             // write stands in for its declaration
             checkAssignment(updatedVarName, cr.getType(), ex, assignment.getAssignment(), assignment,
@@ -332,7 +346,24 @@ public class RefinementTypeChecker extends TypeChecker {
             if (f != null && fw.getVariable().getType().toString().equals("int")) {
                 AuxStateHandler.updateGhostField(fw, this);
             }
+            forgetFieldOfOtherObject(ex, assignment, false);
         }
+    }
+
+    /**
+     * Before and after a write to the field of another object ({@code other.f = v}, {@code other.f++}), forgets the
+     * value of the field of this object with the same name: the old value of {@code other.f} is not that of
+     * {@code this.f}, and {@code other} may be {@code this}, so after the write {@code this.f} may be either value
+     */
+    private void forgetFieldOfOtherObject(CtExpression<?> written, CtElement element, boolean before) {
+        if (!(written instanceof CtFieldWrite<?> write) || Utils.accessesTrackedField(write))
+            return;
+        String name = Utils.qualifyFieldName(write.getVariable());
+        forgetChanges(name, new Predicate(), element);
+        // before the write, the value stands for the old value of the other object's field, and is named after it
+        if (before)
+            Utils.untrackedWriteReceiver(element).ifPresent(receiver -> context.getLastVariableInstance(name)
+                    .ifPresent(old -> FieldDisplayNames.recordWriteReceiver(old.getName(), receiver)));
     }
 
     @Override
@@ -387,12 +418,11 @@ public class RefinementTypeChecker extends TypeChecker {
     public <T> void visitCtFieldRead(CtFieldRead<T> fieldRead) {
         String fieldName = fieldRead.getVariable().getSimpleName();
         // fields live in the context under their qualified name only: a variable with the field's simple name is an
-        // unrelated local, the tracked value is that of this object, not of another one
+        // unrelated local, the tracked value is that of this object, not of another one. The read names the current
+        // instance, as a read of a local does, so later writes to the field do not change the value read
         if (Utils.accessesTrackedField(fieldRead)
                 && context.hasVariable(Utils.qualifyFieldName(fieldRead.getVariable()))) {
-            String thisName = Utils.qualifyFieldName(fieldRead.getVariable());
-            fieldRead.putMetadata(Keys.REFINEMENT,
-                    Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(thisName)));
+            getPutVariableMetadata(fieldRead, Utils.qualifyFieldName(fieldRead.getVariable()));
 
         } else if (fieldRead.getVariable().getSimpleName().equals("length")) {
             String targetName = fieldRead.getTarget().toString();
@@ -454,7 +484,9 @@ public class RefinementTypeChecker extends TypeChecker {
     @Override
     public <T> void visitCtUnaryOperator(CtUnaryOperator<T> operator) {
         super.visitCtUnaryOperator(operator);
+        forgetFieldOfOtherObject(operator.getOperand(), operator, true);
         otc.getUnaryOpRefinements(operator);
+        forgetFieldOfOtherObject(operator.getOperand(), operator, false);
     }
 
     public <R> void visitCtInvocation(CtInvocation<R> invocation) {
@@ -1298,8 +1330,8 @@ public class RefinementTypeChecker extends TypeChecker {
             CtVariable<?> declaration = access.getVariable().getDeclaration();
             if (declaration != null && declaration.hasParent(scope))
                 continue; // e.g. declared in a loop body: a new variable on each iteration
-            String name = access.getVariable().getSimpleName();
-            names.add(access instanceof CtFieldAccess<?> ? String.format(Formats.THIS, name) : name);
+            names.add(access instanceof CtFieldAccess<?> field ? Utils.qualifyFieldName(field.getVariable())
+                    : access.getVariable().getSimpleName());
         }
         if (!calls.isEmpty())
             context.getCtxVars().stream().map(RefinedVariable::getName).filter(RefinementTypeChecker::isField)

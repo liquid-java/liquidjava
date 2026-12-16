@@ -187,10 +187,12 @@ public class OperationsChecker {
 
         } else if (ex instanceof CtVariableRead<T> var) {
             name = var.getVariable().getSimpleName();
-            // If the variable is the same, the refinements need to be changed
+            // If the variable is the same, the refinements need to be changed; a field read already names the value
+            // of the field when it is read (see visitCtFieldRead), and the context has no variable by its simple name
             try {
                 CtAssignment<?, ?> assign = operator.getParent(CtAssignment.class);
-                if (assign != null && assign.getAssigned() instanceof CtVariableWrite<?>) {
+                if (assign != null && !(var instanceof CtFieldRead<?>)
+                        && assign.getAssigned() instanceof CtVariableWrite<?>) {
                     CtVariableWrite<T> w = (CtVariableWrite<T>) assign.getAssigned();
                     String parentName = w.getVariable().getSimpleName();
                     if (name.equals(parentName)) {
@@ -495,6 +497,12 @@ public class OperationsChecker {
      */
     private <T> Predicate getRefinementUnaryVariableWrite(CtExpression<T> ex, CtUnaryOperator<T> operator,
             CtVariableWrite<T> w, String name) throws LJError {
+        if (w instanceof CtFieldWrite<?> write && !Utils.accessesTrackedField(write)) {
+            // the old value of another object's field is the value given to the field before the write
+            String old = rtc.getContext().getLastVariableInstance(name).map(VariableInstance::getName).orElse(name);
+            Predicate c = getOperatorFromKind(operator.getKind(), ex).substituteVariable(Keys.WILDCARD, old);
+            return Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), c);
+        }
         String newName = String.format(Formats.INSTANCE, name, rtc.getContext().getCounter());
 
         Predicate metadada = rtc.getContext().getVariableRefinements(name);
