@@ -15,7 +15,7 @@ import liquidjava.processor.context.AliasWrapper;
 import liquidjava.processor.context.GhostFunction;
 import liquidjava.processor.context.GhostState;
 import liquidjava.processor.context.RefinedVariable;
-import spoon.reflect.declaration.CtEnum;
+import liquidjava.utils.EnumConstants;
 import spoon.reflect.reference.CtTypeReference;
 
 public class TranslatorContextToZ3 {
@@ -42,21 +42,15 @@ public class TranslatorContextToZ3 {
      * varTranslation.
      */
     private static EnumSort<?> translateEnum(Context z3, Map<String, Expr<?>> varTranslation,
-            Map<String, EnumSort<?>> enumSorts, CtTypeReference<?> type, CtEnum<?> enumDecl) {
+            Map<String, EnumSort<?>> enumSorts, CtTypeReference<?> type, List<String> enumValueNames) {
         return enumSorts.computeIfAbsent(type.getQualifiedName(), k -> {
-            String[] enumValueNames = enumDecl.getEnumValues().stream().map(ev -> ev.getSimpleName())
-                    .toArray(String[]::new);
-            EnumSort<?> enumSort = z3.mkEnumSort(k, enumValueNames);
+            String[] names = enumValueNames.toArray(new String[0]);
+            EnumSort<?> enumSort = z3.mkEnumSort(k, names);
             Expr<?>[] consts = enumSort.getConsts();
-            for (int i = 0; i < enumValueNames.length; i++)
-                varTranslation.put(enumConstantName(enumDecl, enumValueNames[i]), consts[i]);
+            for (int i = 0; i < names.length; i++)
+                varTranslation.put(EnumConstants.translatedName(type, names[i]), consts[i]);
             return enumSort;
         });
-    }
-
-    /** The name the constant {@code value} of an enum is translated from, which denotes that constant */
-    static String enumConstantName(CtEnum<?> enumDecl, String value) {
-        return enumDecl.getSimpleName() + "." + value;
     }
 
     public static void storeVariablesSubtypes(Context z3, List<RefinedVariable> variables,
@@ -81,8 +75,9 @@ public class TranslatorContextToZ3 {
         for (Map.Entry<String, CtTypeReference<?>> entry : ctx.entrySet()) {
             String name = entry.getKey();
             CtTypeReference<?> type = entry.getValue();
-            if (type.isEnum() && type.getDeclaration()instanceof CtEnum<?> enumDecl) {
-                EnumSort<?> enumSort = translateEnum(z3, varTranslation, enumSorts, type, enumDecl);
+            List<String> enumValueNames = EnumConstants.names(type);
+            if (!enumValueNames.isEmpty()) {
+                EnumSort<?> enumSort = translateEnum(z3, varTranslation, enumSorts, type, enumValueNames);
                 // may already be registered as enum literal
                 if (!varTranslation.containsKey(name)) {
                     varTranslation.put(name, z3.mkConst(name, enumSort));

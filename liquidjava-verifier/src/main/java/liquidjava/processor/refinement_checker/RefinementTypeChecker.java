@@ -26,6 +26,7 @@ import liquidjava.rj_language.BuiltinFunctionPredicate;
 import liquidjava.rj_language.Predicate;
 import liquidjava.rj_language.ast.Enum;
 import liquidjava.rj_language.ast.formatter.FieldDisplayNames;
+import liquidjava.utils.EnumConstants;
 import liquidjava.utils.GeneratedNames;
 import liquidjava.utils.StaticConstants;
 import liquidjava.utils.Utils;
@@ -429,13 +430,15 @@ public class RefinementTypeChecker extends TypeChecker {
             String targetName = fieldRead.getTarget().toString();
             fieldRead.putMetadata(Keys.REFINEMENT, Predicate.createEquals(Predicate.createVar(Keys.WILDCARD),
                     BuiltinFunctionPredicate.length(targetName, fieldRead)));
-        } else if (fieldRead.getVariable().getDeclaringType() != null
-                && fieldRead.getVariable().getDeclaringType().getDeclaration() instanceof CtEnum) {
-            // only enums declared in the analyzed sources can be translated to SMT
-            String target = fieldRead.getVariable().getDeclaringType().getSimpleName();
-            String enumLiteral = String.format(Formats.ENUM, target, fieldName);
+        } else if (isEnumConstant(fieldRead.getVariable())) {
+            // an enum declared outside the analyzed sources is read by reflection too, so that its constants have one
+            // name wherever they are written, e.g. an if condition and a case label of a switch
+            CtTypeReference<?> enumType = fieldRead.getVariable().getDeclaringType();
+            String enumLiteral = String.format(Formats.ENUM, enumType.getSimpleName(), fieldName);
             fieldRead.putMetadata(Keys.REFINEMENT,
                     Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(enumLiteral)));
+            if (!(enumType.getDeclaration() instanceof CtEnum<?>))
+                context.addGlobalVariableToContext(enumLiteral, enumType.getQualifiedName(), enumType, null);
         } else if (tryStaticFinalConstantRefinement(fieldRead)) {
             // refinement metadata set by helper
         } else if (fieldRead.getVariable().getDeclaration() != null) {
@@ -447,6 +450,15 @@ public class RefinementTypeChecker extends TypeChecker {
             // TODO DO WE WANT THIS OR TO SHOW ERROR MESSAGE?
         }
         super.visitCtFieldRead(fieldRead);
+    }
+
+    /** Whether the field is a constant of an enum type, declared in the analyzed sources or outside them */
+    private static boolean isEnumConstant(CtFieldReference<?> field) {
+        CtTypeReference<?> declaringType = field.getDeclaringType();
+        if (declaringType == null || !declaringType.isEnum())
+            return false;
+        return declaringType.getDeclaration() instanceof CtEnum<?>
+                || EnumConstants.hasConstant(declaringType, field.getSimpleName());
     }
 
     /** Resolve a {@code static final} primitive/String constant to {@code #wild == Type.CONST}. */

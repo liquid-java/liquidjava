@@ -17,6 +17,7 @@ import liquidjava.processor.context.RefinedVariable;
 import liquidjava.rj_language.ast.AliasInvocation;
 import liquidjava.rj_language.ast.BinaryExpression;
 import liquidjava.rj_language.ast.Enum;
+import liquidjava.utils.EnumConstants;
 import liquidjava.rj_language.ast.Expression;
 import liquidjava.rj_language.ast.FunctionInvocation;
 import liquidjava.rj_language.ast.Ite;
@@ -135,9 +136,9 @@ final class QueryCache {
     private static Set<String> enumConstants(Collection<CtTypeReference<?>> types) {
         Set<String> constants = new HashSet<>();
         for (CtTypeReference<?> type : types)
-            if (type.isEnum() && type.getDeclaration()instanceof CtEnum<?> declaration)
-                declaration.getEnumValues().forEach(
-                        v -> constants.add(TranslatorContextToZ3.enumConstantName(declaration, v.getSimpleName())));
+            if (type.isEnum())
+                for (String value : EnumConstants.names(type))
+                    constants.add(EnumConstants.translatedName(type, value));
         return constants;
     }
 
@@ -149,8 +150,9 @@ final class QueryCache {
     private static String describe(CtTypeReference<?> type) {
         if (type == null)
             return "?";
-        if (type.isEnum() && type.getDeclaration()instanceof CtEnum<?> declaration)
-            return type.getQualifiedName() + declaration.getEnumValues().stream().map(v -> v.getSimpleName()).toList();
+        List<String> values = EnumConstants.names(type);
+        if (!values.isEmpty())
+            return type.getQualifiedName() + values;
         return type.getQualifiedName() + " " + type;
     }
 

@@ -14,9 +14,7 @@ import liquidjava.rj_language.ast.Enum;
 import liquidjava.rj_language.ast.Expression;
 import liquidjava.rj_language.ast.LiteralBoolean;
 import liquidjava.rj_language.ast.Var;
-import liquidjava.utils.constants.Formats;
-import spoon.reflect.declaration.CtEnum;
-import spoon.reflect.declaration.CtEnumValue;
+import liquidjava.utils.EnumConstants;
 
 /**
  * Decides the comparisons of a variable with an enum constant that a fact about the variable already decides: under
@@ -47,10 +45,9 @@ public class VCKnownEnumValues implements VCSimplificationPass {
     private static Map<String, String> enumTypesOf(VCImplication implication) {
         Map<String, String> enumTypes = new HashMap<>();
         for (VCImplication row = implication; row != null; row = row.getNext())
-            if (row.getType() != null && row.getType().getDeclaration()instanceof CtEnum<?> enumDecl)
-                for (CtEnumValue<?> value : enumDecl.getEnumValues())
-                    enumTypes.put(String.format(Formats.ENUM, enumDecl.getSimpleName(), value.getSimpleName()),
-                            enumDecl.getQualifiedName());
+            if (row.getType() != null)
+                for (String value : EnumConstants.names(row.getType()))
+                    enumTypes.put(EnumConstants.translatedName(row.getType(), value), row.getType().getQualifiedName());
         return enumTypes;
     }
 

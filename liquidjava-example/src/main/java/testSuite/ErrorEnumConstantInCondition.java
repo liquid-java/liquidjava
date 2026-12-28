@@ -84,7 +84,7 @@ class ErrorEnumConstantInCondition {
         }
     }
 
-    // a constant that cannot be represented is unknown, so the else-branch is still checked
+    // the else-branch is still checked: the test only says that day is not Sunday
     static void jdkEnumElse(DayOfWeek day, int n) {
         if (day == DayOfWeek.SUNDAY) {
             n = 1;

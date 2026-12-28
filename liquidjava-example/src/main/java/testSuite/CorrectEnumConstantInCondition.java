@@ -104,7 +104,7 @@ class CorrectEnumConstantInCondition {
         }
     }
 
-    // a constant of an enum outside the analyzed sources carries no information, but does not crash
+    // a constant of an enum outside the analyzed sources is read from its class, so it compares equal
     static int jdkEnum(DayOfWeek day) {
         if (day == DayOfWeek.SUNDAY) {
             return 0;
