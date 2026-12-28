@@ -121,6 +121,19 @@ public abstract class Expression {
         return e;
     }
 
+    /**
+     * Replaces all the named variables at once, through placeholders, so a value naming another variable is kept
+     */
+    public Expression substituteAll(List<String> names, List<Expression> values) {
+        Expression e = this;
+        int n = Math.min(names.size(), values.size());
+        for (int i = 0; i < n; i++)
+            e = e.substitute(new Var(names.get(i)), new Var("#parameter_" + i));
+        for (int i = 0; i < n; i++)
+            e = e.substitute(new Var("#parameter_" + i), values.get(i).clone());
+        return e;
+    }
+
     private void auxSubstitute(Expression from, Expression to) {
         if (hasChildren()) {
             for (int i = 0; i < children.size(); i++) {
@@ -208,9 +221,7 @@ public abstract class Expression {
                         ai.name, dto.getVarNames().size(), children.size());
                 throw new ArgumentMismatchError(msg);
             }
-            Expression sub = dto.getExpression().clone();
             for (int i = 0; i < children.size(); i++) {
-                Expression varExp = new Var(dto.getVarNames().get(i));
                 String varType = dto.getVarTypes().get(i);
                 Expression aliasExp = children.get(i);
 
@@ -223,9 +234,8 @@ public abstract class Expression {
                             TypeInfer.getType(ctx, f, aliasExp).get().getQualifiedName());
                     throw new ArgumentMismatchError(msg);
                 }
-                sub = sub.substitute(varExp, aliasExp);
             }
-            e = sub;
+            e = dto.getExpression().clone().substituteAll(dto.getVarNames(), children);
         }
         e.auxChangeAlias(alias, ctx, f);
         return e;
@@ -245,10 +255,8 @@ public abstract class Expression {
                                 dto.getVarNames().size(), ai.children.size());
                         throw new ArgumentMismatchError(msg);
                     }
-                    Expression sub = dto.getExpression().clone();
                     if (ai.hasChildren())
                         for (int j = 0; j < ai.children.size(); j++) {
-                            Expression varExp = new Var(dto.getVarNames().get(j));
                             String varType = dto.getVarTypes().get(j);
                             Expression aliasExp = ai.children.get(j);
 
@@ -261,9 +269,8 @@ public abstract class Expression {
                                         TypeInfer.getType(ctx, f, aliasExp).get().getQualifiedName());
                                 throw new ArgumentMismatchError(msg);
                             }
-                            sub = sub.substitute(varExp, aliasExp);
                         }
-                    setChild(i, sub);
+                    setChild(i, dto.getExpression().clone().substituteAll(dto.getVarNames(), ai.children));
                 }
                 children.get(i).auxChangeAlias(alias, ctx, f);
             }

@@ -10,7 +10,6 @@ import java.util.Set;
 import liquidjava.processor.context.AliasWrapper;
 import liquidjava.rj_language.ast.AliasInvocation;
 import liquidjava.rj_language.ast.Expression;
-import liquidjava.rj_language.ast.Var;
 import liquidjava.rj_language.ast.formatter.DisplayNames;
 import liquidjava.rj_language.ast.formatter.ExpressionFormatter;
 import spoon.reflect.cu.SourcePosition;
@@ -65,7 +64,8 @@ public record AliasExpansion(String invocation, String expansion, String alias, 
             String key = invocation.toString();
             if (alias == null || expanding.contains(alias.getName()) || expansions.containsKey(key))
                 continue;
-            Expression body = substituteArguments(alias, invocation.getArgs());
+            Expression body = alias.getClonedPredicate().getExpression().substituteAll(alias.getVarNames(),
+                    invocation.getArgs());
             expansions.put(key,
                     new AliasExpansion(ExpressionFormatter.format(invocation, names),
                             ExpressionFormatter.format(body, names), alias.getName(), alias.getVarNames(),
@@ -84,17 +84,5 @@ public record AliasExpansion(String invocation, String expansion, String alias, 
             invocations.add(invocation);
         for (Expression child : expression.getChildren())
             invocationsOf(child, invocations);
-    }
-
-    // Replaces all parameters at once, through placeholders, so an argument naming another parameter is kept
-    private static Expression substituteArguments(AliasWrapper alias, List<Expression> args) {
-        Expression body = alias.getClonedPredicate().getExpression();
-        List<String> parameters = alias.getVarNames();
-        int n = Math.min(parameters.size(), args.size());
-        for (int i = 0; i < n; i++)
-            body = body.substitute(new Var(parameters.get(i)), new Var("#alias_parameter_" + i));
-        for (int i = 0; i < n; i++)
-            body = body.substitute(new Var("#alias_parameter_" + i), args.get(i).clone());
-        return body;
     }
 }
