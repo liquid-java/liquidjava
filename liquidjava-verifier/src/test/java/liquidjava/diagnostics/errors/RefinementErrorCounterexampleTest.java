@@ -178,6 +178,63 @@ class RefinementErrorCounterexampleTest {
         assertEquals("Counterexample: `at(l, i) == 0 && i == 1`", error.getCounterexampleStr());
     }
 
+    @Test
+    void showsNegativeFractionAsDecimalButKeepsExactModelValue() {
+        String raw = realModelValue(-3, 4);
+        RefinementError error = error("d > 0.0", vc("true"), "d=" + raw);
+        assertEquals(List.of(pair("d", raw)), error.getCounterexample().assignments());
+        assertEquals("Counterexample: `d == -0.75`", error.getCounterexampleStr());
+    }
+
+    @Test
+    void showsIntegerValuedRealWithoutFraction() {
+        String raw = realModelValue(12, 3);
+        RefinementError error = error("d < 0.0", vc("true"), "d=" + raw);
+        assertEquals(List.of(pair("d", raw)), error.getCounterexample().assignments());
+        assertEquals("Counterexample: `d == 4`", error.getCounterexampleStr());
+    }
+
+    @Test
+    void marksRoundedFractionAsApproximateButKeepsExactModelValue() {
+        String raw = realModelValue(-1, 3);
+        RefinementError error = error("d > 0.0", vc("true"), "d=" + raw);
+        assertEquals(List.of(pair("d", raw)), error.getCounterexample().assignments());
+        assertEquals("Counterexample: `d ≈ -0.3333`", error.getCounterexampleStr());
+    }
+
+    @Test
+    void formatsRawFloatingPointRationalFromZ3() {
+        String raw = "(/ (- 42435089457265) 562949953421312)";
+        RefinementError error = error("d > 1.0", vc("true"), "d=" + raw);
+        assertEquals(List.of(pair("d", raw)), error.getCounterexample().assignments());
+        assertEquals("Counterexample: `d ≈ -0.07538`", error.getCounterexampleStr());
+    }
+
+    @Test
+    void doesNotRoundTinyNonzeroRationalToZero() {
+        String raw = "(/ 1 1000000000000)";
+        RefinementError error = error("d < 0.0", vc("true"), "d=" + raw);
+        assertEquals("Counterexample: `d == 1E-12`", error.getCounterexampleStr());
+    }
+
+    @Test
+    void leavesNonNumeralAndMalformedValuesAlone() {
+        for (String raw : List.of("false", "JPG", "\"(/ 1 3)\"", "(/ 1 0)", "(/ 1 x)")) {
+            RefinementError error = error("d > 0.0", vc("true"), "d=" + raw);
+            assertEquals("Counterexample: `d == " + raw + "`", error.getCounterexampleStr());
+        }
+    }
+
+    private static String realModelValue(int numerator, int denominator) {
+        try (com.microsoft.z3.Context z3 = new com.microsoft.z3.Context()) {
+            var d = z3.mkRealConst("d");
+            var solver = z3.mkSolver();
+            solver.add(z3.mkEq(d, z3.mkReal(numerator, denominator)));
+            assertEquals(com.microsoft.z3.Status.SATISFIABLE, solver.check());
+            return solver.getModel().getConstInterp(d).toString();
+        }
+    }
+
     private static RefinementError error(String expected, VCImplication found, String... assignments) {
         Counterexample counterexample = new Counterexample(
                 Arrays.stream(assignments).map(a -> a.split("=")).map(parts -> pair(parts[0], parts[1])).toList());

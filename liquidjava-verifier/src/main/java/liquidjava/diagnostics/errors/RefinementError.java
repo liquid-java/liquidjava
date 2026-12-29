@@ -1,5 +1,8 @@
 package liquidjava.diagnostics.errors;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -8,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import liquidjava.diagnostics.AliasExpansion;
@@ -42,6 +47,13 @@ import static liquidjava.rj_language.opt.VCSimplificationUtils.termsOf;
  */
 public class RefinementError extends LJError {
 
+    private static final MathContext COUNTEREXAMPLE_PRECISION = new MathContext(4, RoundingMode.HALF_UP);
+    // Z3 uses n/d for rational numerals and SMT-LIB division for floating-point numerals.
+    private static final Pattern RATIONAL = Pattern.compile("(-?\\d+)/(\\d+)");
+    private static final Pattern SMT_RATIONAL = Pattern.compile("\\(/\\s+(?:(-?\\d+)|\\(-\\s+(\\d+)\\))\\s+(\\d+)\\)");
+    private static final Pattern INTEGER_REAL = Pattern.compile("(-?\\d+)\\.0+");
+    private static final Pattern SMT_NEGATIVE_INTEGER = Pattern.compile("\\(-\\s+(\\d+)\\)");
+
     private final Predicate expected;
     private final VCSimplificationResult found;
     private final Counterexample counterexample;
@@ -69,11 +81,49 @@ public class RefinementError extends LJError {
         this.declarationPosition = declarationPosition;
         if (!this.counterexample.isEmpty()) {
             String counterexampleString = this.counterexample.assignments().stream()
-                    .map(a -> getDisplayNames().get(a.first()) + " == " + a.second())
+                    .map(a -> formatAssignment(getDisplayNames().get(a.first()), a.second()))
                     .collect(Collectors.joining(" && "));
             setCounterexampleStr("Counterexample: " + Code.of(counterexampleString));
         }
         setCategory(categoryOf(expected, found));
+    }
+
+    /**
+     * Formats only the displayed assignment. Keep the original model value for exact filtering, caching and
+     * model-derived predicates. Rounded values use an approximation sign rather than claiming exact equality.
+     */
+    private static String formatAssignment(String name, String value) {
+        Matcher rational = RATIONAL.matcher(value);
+        Matcher smt = SMT_RATIONAL.matcher(value);
+        String numerator;
+        String denominator;
+        if (rational.matches()) {
+            numerator = rational.group(1);
+            denominator = rational.group(2);
+        } else if (smt.matches()) {
+            numerator = smt.group(1) != null ? smt.group(1) : "-" + smt.group(2);
+            denominator = smt.group(3);
+        } else {
+            Matcher integerReal = INTEGER_REAL.matcher(value);
+            Matcher negativeInteger = SMT_NEGATIVE_INTEGER.matcher(value);
+            if (integerReal.matches())
+                return name + " == " + integerReal.group(1);
+            if (negativeInteger.matches())
+                return name + " == -" + negativeInteger.group(1);
+            return name + " == " + value;
+        }
+
+        BigDecimal dividend = new BigDecimal(numerator);
+        BigDecimal divisor = new BigDecimal(denominator);
+        if (divisor.signum() == 0)
+            return name + " == " + value;
+        BigDecimal[] integral = dividend.divideAndRemainder(divisor);
+        if (integral[1].signum() == 0)
+            return name + " == " + integral[0].toPlainString();
+
+        BigDecimal decimal = dividend.divide(divisor, COUNTEREXAMPLE_PRECISION).stripTrailingZeros();
+        boolean exact = decimal.multiply(divisor).compareTo(dividend) == 0;
+        return name + (exact ? " == " : " ≈ ") + decimal;
     }
 
     // Each alias the message uses once, with those their definitions use, as declared
