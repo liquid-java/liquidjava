@@ -157,9 +157,14 @@ public class TranslatorContextToZ3 {
 
     private static void addGhostFunction(Context z3, GhostFunction gh, Map<String, FuncDecl<?>> funcTranslation) {
         List<CtTypeReference<?>> paramTypes = gh.getParametersTypes();
-        Sort ret = getSort(z3, gh.getReturnType().toString());
-        Sort[] domain = paramTypes.stream().map(Object::toString).map(t -> getSort(z3, t)).toArray(Sort[]::new);
+        Sort ret = getSort(z3, typeName(gh.getReturnType()));
+        Sort[] domain = paramTypes.stream().map(TranslatorContextToZ3::typeName).map(t -> getSort(z3, t))
+                .toArray(Sort[]::new);
         String name = gh.getQualifiedName();
         funcTranslation.put(name, z3.mkFuncDecl(name, domain, ret));
+    }
+
+    private static String typeName(CtTypeReference<?> type) {
+        return type.getQualifiedName();
     }
 }
