@@ -32,7 +32,24 @@ class VCArithmeticSimplificationTest {
         assertSimplificationSteps(simplification, vc("x * 0 == 0"), step("0 == 0"));
         assertSimplificationSteps(simplification, vc("0 * x == 0"), step("0 == 0"));
         assertSimplificationSteps(simplification, vc("x / 1 > 0"), step("x > 0"));
-        assertSimplificationSteps(simplification, vc("x % 1 == 0"), step("0 == 0"));
+    }
+
+    @Test
+    void moduloOneRequiresKnownIntegerOperands() {
+        assertTypedModulo("int", "x % 1 == 0", "0 == 0");
+        assertTypedModulo("int", "(x + 2) % 1 == 0", "0 == 0");
+        assertTypedModulo("double", "x % 1.0 == 0", "x % 1.0 == 0");
+        assertTypedModulo("double", "x % 1 == 0", "x % 1 == 0");
+        assertTypedModulo("float", "x % 1 == 0", "x % 1 == 0");
+        assertTypedModulo("int", "x % 1.0 == 0", "x % 1.0 == 0");
+        assertTypedModulo("int", "(x + 2.5) % 1 == 0", "(x + 2.5) % 1 == 0");
+        assertTypedModulo("long", "x % 1 == 0", "x % 1 == 0");
+        assertSimplificationSteps(simplification, vc("x % 1 == 0"), step("x % 1 == 0"));
+    }
+
+    private static void assertTypedModulo(String type, String expression, String expected) {
+        var implication = vc("∀x:" + type + ". true", expression);
+        assertSimplificationSteps(new VCArithmeticSimplification(implication), implication, step("true", expected));
     }
 
     @Test

@@ -1,20 +1,44 @@
 package liquidjava.rj_language.opt;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import liquidjava.processor.VCImplication;
 import liquidjava.rj_language.ast.BinaryExpression;
 import liquidjava.rj_language.ast.Expression;
 import liquidjava.rj_language.ast.Ite;
+import liquidjava.rj_language.ast.LiteralChar;
 import liquidjava.rj_language.ast.LiteralInt;
 import liquidjava.rj_language.ast.LiteralReal;
 import liquidjava.rj_language.ast.UnaryExpression;
+import liquidjava.rj_language.ast.Var;
 
 /**
  * Simplifies VCImplication chains by applying arithmetic identities inside refinements
  */
 public class VCArithmeticSimplification extends VCExpressionSimplificationPass<List<Expression>> {
+
+    private final Map<String, Boolean> integerBinders = new HashMap<>();
+
+    public VCArithmeticSimplification() {
+        this(null);
+    }
+
+    /** Retains the original binder types, even when another simplification pass removes a binder. */
+    public VCArithmeticSimplification(VCImplication implication) {
+        for (VCImplication row = implication; row != null; row = row.getNext()) {
+            if (!row.hasBinder())
+                continue;
+            // Match the types the solver translates to Int; long currently uses Real.
+            boolean integer = switch (row.getType().getQualifiedName()) {
+            case "int", "short", "char", "java.lang.Integer", "java.lang.Short", "java.lang.Character" -> true;
+            default -> false;
+            };
+            integerBinders.merge(row.getName(), integer, Boolean::logicalAnd);
+        }
+    }
 
     @Override
     protected List<Expression> initialContext() {
@@ -200,13 +224,31 @@ public class VCArithmeticSimplification extends VCExpressionSimplificationPass<L
      * Applies modulo identities, using prior non-zero premises when needed
      */
     private Expression simplifyModulo(Expression left, Expression right, List<Expression> nonZeroExpressions) {
-        // x % 1 -> 0
-        if (isOne(right))
+        // x % 1 -> 0 only for integer operands: a real remainder may be fractional.
+        if (right instanceof LiteralInt literal && literal.getValue() == 1 && isInteger(left))
             return new LiteralInt(0);
         // x % x -> 0 (x != 0)
         if (left.equals(right) && isNonZero(right, nonZeroExpressions))
             return new LiteralInt(0);
         return null;
+    }
+
+    /** Whether the expression is known to have the solver's integer sort. Unknown types are not simplified. */
+    private boolean isInteger(Expression expression) {
+        if (expression instanceof LiteralInt || expression instanceof LiteralChar)
+            return true;
+        if (expression instanceof Var variable)
+            return integerBinders.getOrDefault(variable.getName(), false);
+        if (expression instanceof UnaryExpression unary)
+            return "-".equals(unary.getOp()) && isInteger(unary.getExpression());
+        if (expression instanceof BinaryExpression binary)
+            return switch (binary.getOperator()) {
+            case "+", "-", "*", "/", "%" -> isInteger(binary.getFirstOperand()) && isInteger(binary.getSecondOperand());
+            default -> false;
+            };
+        if (expression instanceof Ite ite)
+            return isInteger(ite.getThen()) && isInteger(ite.getElse());
+        return false;
     }
 
     /**

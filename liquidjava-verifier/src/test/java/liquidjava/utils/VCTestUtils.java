@@ -104,6 +104,12 @@ public class VCTestUtils {
     private static CtTypeReference<?> type(String name) {
         if ("int".equals(name))
             return TYPE_FACTORY.INTEGER_PRIMITIVE;
+        if ("double".equals(name))
+            return TYPE_FACTORY.DOUBLE_PRIMITIVE;
+        if ("float".equals(name))
+            return TYPE_FACTORY.FLOAT_PRIMITIVE;
+        if ("long".equals(name))
+            return TYPE_FACTORY.LONG_PRIMITIVE;
         if ("boolean".equals(name))
             return TYPE_FACTORY.BOOLEAN_PRIMITIVE;
         if ("Object".equals(name))
