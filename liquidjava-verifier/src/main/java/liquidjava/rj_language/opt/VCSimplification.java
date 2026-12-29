@@ -59,7 +59,7 @@ public class VCSimplification {
 
     private static List<VCSimplificationPass> passes(VCImplication implication, NeededVariables needed) {
         return List.of(new VCSubstitution(), new VCFunctionSubstitution(), new VCBinderSimplification(needed),
-                new VCKnownEnumValues(implication), new VCFolding(), new VCArithmeticSimplification(),
+                new VCKnownEnumValues(implication), new VCFolding(), new VCArithmeticSimplification(implication),
                 new VCLogicalSimplification(), new VCConstraintSimplification());
     }
 
