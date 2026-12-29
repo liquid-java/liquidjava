@@ -241,6 +241,16 @@ class TestCounterexamples {
         assertFalse(found.contains("<= 0"), found);
     }
 
+    @Test
+    void fractionalDoubleCounterexampleUsesReadableDecimal() {
+        RefinementError error = verify("ErrorCounterexampleFractionalDouble.java");
+        assertFalse(error.getCounterexample().isEmpty());
+        String message = error.getCounterexampleStr();
+        assertNotNull(message);
+        assertFalse(message.contains("(/"), message);
+        assertTrue(message.matches(".*(?:==|≈) -0\\.[0-9]+.*"), message);
+    }
+
     private static RefinementError verify(String test) {
         CommandLineLauncher.launch(TEST_SUITE + test);
         List<LJError> errors = Diagnostics.getInstance().getErrors().stream().toList();
