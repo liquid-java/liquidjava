@@ -182,7 +182,9 @@ public class OperationsChecker {
             if (w instanceof CtFieldWrite<?> fieldWrite)
                 name = Utils.qualifyFieldName(fieldWrite.getVariable());
             all = getRefinementUnaryVariableWrite(ex, operator, w, name);
+            Optional<VariableInstance> before = rtc.getContext().getLastVariableInstance(name);
             rtc.checkVariableRefinements(all, name, w.getType(), operator, w.getVariable().getDeclaration());
+            recordIncrementValue(operator, name, before);
             return;
 
         } else if (ex instanceof CtVariableRead<T> var) {
@@ -482,6 +484,21 @@ public class OperationsChecker {
         Predicate freshRefinement = refinement.substituteVariable(Keys.WILDCARD, newName);
         rtc.getContext().addVarToContext(newName, type, freshRefinement, element);
         return Predicate.createVar(newName);
+    }
+
+    /**
+     * The value of an increment or decrement used as an expression: {@code f++} and {@code f--} have the value of
+     * {@code f} before the change, {@code ++f} and {@code --f} the value after it
+     */
+    private void recordIncrementValue(CtUnaryOperator<?> operator, String name, Optional<VariableInstance> before) {
+        UnaryOperatorKind kind = operator.getKind();
+        boolean postfix = kind == UnaryOperatorKind.POSTINC || kind == UnaryOperatorKind.POSTDEC;
+        boolean prefix = kind == UnaryOperatorKind.PREINC || kind == UnaryOperatorKind.PREDEC;
+        if (!postfix && !prefix)
+            return;
+        Optional<VariableInstance> value = postfix ? before : rtc.getContext().getLastVariableInstance(name);
+        value.ifPresent(instance -> operator.putMetadata(Keys.REFINEMENT,
+                Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(instance.getName()))));
     }
 
     /**
