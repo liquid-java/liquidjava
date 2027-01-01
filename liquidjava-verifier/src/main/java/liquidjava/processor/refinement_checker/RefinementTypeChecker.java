@@ -303,7 +303,11 @@ public class RefinementTypeChecker extends TypeChecker {
             String thisName = String.format(Formats.THIS, s);
             thisAccess.putMetadata(Keys.REFINEMENT,
                     Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(thisName)));
+            return;
         }
+        // elsewhere (e.g. other == this) this is the receiver, named by its current instance
+        context.getLastVariableInstance(Keys.THIS).ifPresent(instance -> thisAccess.putMetadata(Keys.REFINEMENT,
+                Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(instance.getName()))));
     }
 
     @Override
