@@ -24,6 +24,7 @@ import liquidjava.rj_language.ast.UnaryExpression;
 import org.apache.commons.lang3.NotImplementedException;
 import spoon.reflect.code.BinaryOperatorKind;
 import spoon.reflect.code.CtAssignment;
+import spoon.reflect.code.CtThisAccess;
 import spoon.reflect.code.CtConditional;
 import spoon.reflect.code.CtBinaryOperator;
 import spoon.reflect.code.CtExpression;
@@ -292,6 +293,10 @@ public class OperationsChecker {
             Predicate e = elemRef.substituteVariable(Keys.WILDCARD, elemName);
             rtc.getContext().addVarToContext(elemName, elemVar.getType(), e, elemVar);
             return Predicate.createVar(returnName);
+        } else if (element instanceof CtThisAccess<?>
+                && element.getMetadata(Keys.REFINEMENT)instanceof Predicate self) {
+            // this is recorded as _ == receiver; as an operand only the receiver is used
+            return valueFromRefinement(element, self);
         } else if (element instanceof CtBinaryOperator<?> binop) {
             if (isUntranslatable(binop)) // null comparisons and instanceof: unknown boolean value
                 return createFreshValue(binop, new Predicate());
