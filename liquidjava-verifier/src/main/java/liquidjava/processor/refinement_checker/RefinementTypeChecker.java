@@ -347,8 +347,32 @@ public class RefinementTypeChecker extends TypeChecker {
             if (f != null && fw.getVariable().getType().toString().equals("int")) {
                 AuxStateHandler.updateGhostField(fw, this);
             }
+            // record before forgetting: forgetting a field of another object adds a fresh unconstrained
+            // instance, and the assignment's value would then be read as that instance instead of the assigned value
+            recordAssignmentValue(assignment, ex);
             forgetFieldOfOtherObject(ex, assignment, false);
+        } else {
+            return;
         }
+        if (!(ex instanceof CtFieldWrite<?>))
+            recordAssignmentValue(assignment, ex);
+    }
+
+    /**
+     * The value of an assignment expression is the value given to the variable it writes ({@code (k = n)} is {@code n},
+     * and {@code k} holds it too), so an assignment used as an operand ({@code (k = n) > 0}) is read as that value
+     * instead of as an unrefined boolean
+     */
+    private void recordAssignmentValue(CtAssignment<?, ?> assignment, CtExpression<?> written) {
+        String name;
+        if (written instanceof CtFieldWrite<?> fieldWrite)
+            name = Utils.qualifyFieldName(fieldWrite.getVariable());
+        else if (written instanceof CtVariableAccess<?> access)
+            name = access.getVariable().getSimpleName();
+        else
+            return;
+        context.getLastVariableInstance(name).ifPresent(instance -> assignment.putMetadata(Keys.REFINEMENT,
+                Predicate.createEquals(Predicate.createVar(Keys.WILDCARD), Predicate.createVar(instance.getName()))));
     }
 
     /**

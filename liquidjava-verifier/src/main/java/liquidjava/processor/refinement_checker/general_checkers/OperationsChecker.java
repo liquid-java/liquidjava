@@ -292,6 +292,11 @@ public class OperationsChecker {
             Predicate e = elemRef.substituteVariable(Keys.WILDCARD, elemName);
             rtc.getContext().addVarToContext(elemName, elemVar.getType(), e, elemVar);
             return Predicate.createVar(returnName);
+        } else if (element instanceof CtAssignment<?, ?>
+                && element.getMetadata(Keys.REFINEMENT)instanceof Predicate assigned) {
+            // the value of an assignment expression is the value given to the variable it writes, recorded on it as
+            // _ == value; as an operand only the value is used
+            return valueFromRefinement(element, assigned);
         } else if (element instanceof CtBinaryOperator<?> binop) {
             if (isUntranslatable(binop)) // null comparisons and instanceof: unknown boolean value
                 return createFreshValue(binop, new Predicate());
