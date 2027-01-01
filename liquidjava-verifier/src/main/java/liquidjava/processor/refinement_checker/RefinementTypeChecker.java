@@ -347,11 +347,15 @@ public class RefinementTypeChecker extends TypeChecker {
             if (f != null && fw.getVariable().getType().toString().equals("int")) {
                 AuxStateHandler.updateGhostField(fw, this);
             }
+            // record before forgetting: forgetting a field of another object adds a fresh unconstrained
+            // instance, and the assignment's value would then be read as that instance instead of the assigned value
+            recordAssignmentValue(assignment, ex);
             forgetFieldOfOtherObject(ex, assignment, false);
         } else {
             return;
         }
-        recordAssignmentValue(assignment, ex);
+        if (!(ex instanceof CtFieldWrite<?>))
+            recordAssignmentValue(assignment, ex);
     }
 
     /**
